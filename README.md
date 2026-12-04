@@ -121,6 +121,16 @@ docker compose -f deploy/compose.yaml up -d   # start the stack
 open http://localhost:8080                    # the operator console
 ```
 
+To work on the code with hot reload instead, run everything from source:
+
+```bash
+./tools/e2e/run.sh              # console on http://127.0.0.1:5180; Ctrl-C stops everything
+./tools/e2e/run.sh --backend-only
+./tools/e2e/kill.sh             # stop a stack left running
+```
+
+Each backend service runs under `ibazel` in a dev container: editing Kotlin, Python or a `.proto` rebuilds and restarts that service in seconds, and editing the console reloads the page. The first run does a cold Bazel build.
+
 Today the console shows **system status**: whether the control plane and the model service are up and connected, with their versions. Stop the model service (`docker compose -f deploy/compose.yaml stop model-service`) and the console reports it down instead of failing.
 
 Only the console is published, on localhost; every container runs non-root with a read-only filesystem and no Linux capabilities. Images are built for linux/amd64.
@@ -135,7 +145,8 @@ Only the console is published, on localhost; every container runs non-root with 
 | `services/control_plane/` | Kotlin control plane (decides and acts) |
 | `services/model_service/` | Python model service (proposes only) |
 | `apps/console/` | React operator console |
-| `deploy/` | Docker Compose stack and image loading |
+| `deploy/` | Docker Compose stack of the production images, and image loading |
+| `tools/e2e/`, `docker/e2e_local/` | Local stack from source with hot reload |
 | `rules/` | Custom Bazel rules: one call per proto for every language, container images, test macros |
 | `tests/smoke/` | Starts the real binaries and checks they talk to each other |
 

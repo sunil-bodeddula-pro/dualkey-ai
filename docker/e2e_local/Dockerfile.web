@@ -1,0 +1,15 @@
+# The console's Vite dev server for the e2e stack. Same Node as Bazel's toolchain (MODULE.bazel), same pnpm as
+# package.json `packageManager`.
+FROM node:24.22.1-trixie-slim@sha256:89c5244bc22a9bc3287d89ebc7e49b9cb5bb84cd40e6175ac3421d5a9f68b95a
+
+RUN npm install -g pnpm@10.30.3
+
+# Runs as the host user (the bind-mounted node_modules belongs to it).
+ARG USER_ID=1000
+ARG GROUP_ID=1000
+RUN groupmod -o -g "${GROUP_ID}" node \
+    && usermod -o -u "${USER_ID}" -g "${GROUP_ID}" node \
+    && mkdir -p /home/node/.local/share/pnpm /workspace \
+    && chown -R node:node /home/node /workspace
+WORKDIR /workspace
+USER node
