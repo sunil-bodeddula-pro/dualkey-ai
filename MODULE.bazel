@@ -1,4 +1,9 @@
-"""Dualkey — one Bazel graph for the Kotlin control plane, the Python model service and the React console."""
+"""Dualkey — one Bazel graph for the Kotlin control plane, the Python model service and the React console.
+
+Versions are the newest stable releases as of 2026-12-04. Where Maven Central is ahead of the Bazel
+registry (gRPC), the registry's version wins: grpc-java's module builds the io.grpc jars from source at
+its own version, so the Maven pins below match it to keep one gRPC version on the classpath.
+"""
 
 module(
     name = "dualkey",
@@ -6,54 +11,59 @@ module(
 )
 
 # ── Core ─────────────────────────────────────────────────────────────────────────────────────────────
-bazel_dep(name = "bazel_skylib", version = "1.9.0")
-bazel_dep(name = "platforms", version = "1.0.0")
-bazel_dep(name = "rules_shell", version = "0.8.0")
-bazel_dep(name = "buildifier_prebuilt", version = "7.3.1")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+bazel_dep(name = "buildifier_prebuilt", version = "10.2.0")
 
 # ── Java / Kotlin ────────────────────────────────────────────────────────────────────────────────────
+# 9.9.0, not 10.0.0: rules_java 10 removed the `compatibility_proxy` extension that rules_jvm_external 7.2 and
+# rules_kotlin still load. Move to 10 when they do.
 bazel_dep(name = "rules_java", version = "9.9.0")
 
 java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolchains")
 use_repo(java_toolchains, "remotejdk25_linux")
 
-bazel_dep(name = "rules_kotlin", version = "2.4.20")
-
-kt_toolchains = use_extension("@rules_kotlin//kotlin:extensions.bzl", "kt_toolchains")
-kt_toolchains.kotlin_compiler_repository(
-    name = "com_github_jetbrains_kotlin",
-    sha256 = "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7",
-    version = "2.4.20",
-)
-use_repo(kt_toolchains, "com_github_jetbrains_kotlin")
+# The Kotlin compiler is rules_kotlin's own release train: in 2.4.21 that is Kotlin 2.4.21 (compiler, Build Tools
+# API and its implementation ship and are tested together). Kotlin 2.5.0 is out but not yet supported by any
+# rules_kotlin release, so the stdlib below is pinned to 2.4.21 to match the compiler. Every library we use is
+# built against stdlib <= 2.4.10. (A `kt_toolchains.kotlin_compiler_repository` block, as copied from older
+# setups, is silently ignored by rules_kotlin 2.4.x: that extension does not exist and nothing loads its repo.)
+bazel_dep(name = "rules_kotlin", version = "2.4.21")
 
 # Our toolchain (//:kotlin_toolchain) must be registered, or rules_kotlin's default wins and emits Java 8 bytecode.
 register_toolchains("//:kotlin_toolchain")
 
-bazel_dep(name = "rules_jvm_external", version = "7.1")
+bazel_dep(name = "rules_jvm_external", version = "7.2")
+
+_GRPC_VERSION = "1.84.0"
+
+_KTOR_VERSION = "3.6.2"
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "maven",
     artifacts = [
-        "org.jetbrains.kotlin:kotlin-stdlib:2.4.20",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.4.21",
         "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
-        "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.11.0",
-        # gRPC client to the model service (transport: @grpc_netty_shaded below).
-        "io.grpc:grpc-api:1.82.0",
-        "io.grpc:grpc-core:1.82.0",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.13.0",
+        # gRPC. grpc-java 1.84 is built for Netty 4.2, so plain grpc-netty works from this one repository —
+        # no separate shaded-jar repository needed.
+        "io.grpc:grpc-api:" + _GRPC_VERSION,
+        "io.grpc:grpc-core:" + _GRPC_VERSION,
+        "io.grpc:grpc-netty:" + _GRPC_VERSION,
+        "io.grpc:grpc-protobuf:" + _GRPC_VERSION,
+        "io.grpc:grpc-stub:" + _GRPC_VERSION,
         "io.grpc:grpc-kotlin-stub:1.5.0",
-        "io.grpc:grpc-protobuf:1.82.0",
-        "io.grpc:grpc-stub:1.82.0",
         "com.google.protobuf:protobuf-java:4.36.2",
         "com.google.protobuf:protobuf-kotlin:4.36.2",
-        # HTTP API
-        "io.ktor:ktor-server-core-jvm:3.6.0",
-        "io.ktor:ktor-server-cio-jvm:3.6.0",
+        # HTTP API (CIO engine: pure Kotlin, no Netty of its own)
+        "io.ktor:ktor-server-core-jvm:" + _KTOR_VERSION,
+        "io.ktor:ktor-server-cio-jvm:" + _KTOR_VERSION,
         "org.slf4j:slf4j-simple:2.0.20",
         # Tests
-        "io.grpc:grpc-inprocess:1.82.0",
-        "io.ktor:ktor-server-test-host-jvm:3.6.0",
+        "io.grpc:grpc-inprocess:" + _GRPC_VERSION,
+        "io.ktor:ktor-server-test-host-jvm:" + _KTOR_VERSION,
         "junit:junit:4.13.2",
         "com.google.truth:truth:1.4.5",
     ],
@@ -66,27 +76,6 @@ maven.install(
     repositories = ["https://repo1.maven.org/maven2"],
 )
 use_repo(maven, "grpc_kotlin_maven", "maven")
-
-# gRPC's transport as the real prebuilt `grpc-netty-shaded` jar, in its own repository on purpose: grpc-java's
-# Bazel module redirects grpc-netty / grpc-okhttp in @maven to from-source targets that compile against our
-# versions of Netty / okio and break. The shaded jar carries its own relocated Netty. Its dependencies are
-# excluded because @maven already provides them.
-maven.install(
-    name = "grpc_netty_shaded",
-    artifacts = ["io.grpc:grpc-netty-shaded:1.82.0"],
-    excluded_artifacts = [
-        "com.google.errorprone:error_prone_annotations",
-        "com.google.guava:guava",
-        "io.grpc:grpc-api",
-        "io.grpc:grpc-core",
-        "io.grpc:grpc-util",
-        "io.perfmark:perfmark-api",
-        "org.codehaus.mojo:animal-sniffer-annotations",
-    ],
-    lock_file = "//:grpc_netty_shaded_install.json",
-    repositories = ["https://repo1.maven.org/maven2"],
-)
-use_repo(maven, "grpc_netty_shaded")
 
 # grpc_kotlin brings its own Maven repository with its own pins. Point the libraries it shares with us at
 # @maven, so each resolves to one version on the classpath (two copies fail at runtime with NoSuchMethodError).
@@ -113,35 +102,36 @@ use_repo(maven, "grpc_netty_shaded")
 # ── Proto / gRPC ─────────────────────────────────────────────────────────────────────────────────────
 bazel_dep(name = "rules_proto", version = "7.1.0")
 bazel_dep(name = "protobuf", version = "36.2", repo_name = "com_google_protobuf")
-bazel_dep(name = "grpc-java", version = "1.82.0", repo_name = "io_grpc_grpc_java")
+bazel_dep(name = "grpc-java", version = "1.84.0", repo_name = "io_grpc_grpc_java")
 bazel_dep(name = "grpc_kotlin", version = "1.5.0")
 
 # ── Python ───────────────────────────────────────────────────────────────────────────────────────────
 bazel_dep(name = "rules_python", version = "2.5.2")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+
+# Newest Python that rules_python 2.5.2 ships and grpcio / grpcio-tools publish wheels for.
 python.toolchain(
     is_default = True,
-    python_version = "3.13",
+    python_version = "3.15",
 )
 
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 pip.parse(
     hub_name = "pypi",
-    python_version = "3.13",
+    python_version = "3.15",
     requirements_lock = "//python:requirements_lock.txt",
 )
 use_repo(pip, "pypi")
 
 # ── JavaScript / TypeScript ──────────────────────────────────────────────────────────────────────────
 bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
-bazel_dep(name = "aspect_rules_js", version = "3.4.1")
-bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
-bazel_dep(name = "rules_nodejs", version = "6.7.5")
+bazel_dep(name = "aspect_rules_js", version = "3.6.1")
+bazel_dep(name = "rules_nodejs", version = "6.7.7")
 
-# Keep package.json `engines` in step.
+# Node 24 LTS; keep package.json `engines` and @types/node 24.x in step.
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
-node.toolchain(node_version = "24.18.0")
+node.toolchain(node_version = "24.22.1")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
@@ -152,7 +142,3 @@ use_repo(npm, "npm")
 
 pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
 use_repo(pnpm, "pnpm")
-
-rules_ts_ext = use_extension("@aspect_rules_ts//ts:extensions.bzl", "ext")
-rules_ts_ext.deps(ts_version_from = "//:package.json")
-use_repo(rules_ts_ext, "npm_typescript")

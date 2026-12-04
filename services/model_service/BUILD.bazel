@@ -1,4 +1,5 @@
-load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("//rules/python:defs.bzl", "py_pytest_test")
 
 py_library(
     name = "model_service_lib",
@@ -24,12 +25,8 @@ py_binary(
     deps = [":model_service_lib"],
 )
 
-py_test(
+py_pytest_test(
     name = "model_service_test",
-    size = "small",
     srcs = ["model_service_test.py"],
-    deps = [
-        ":model_service_lib",
-        "@pypi//pytest",
-    ],
+    deps = [":model_service_lib"],
 )

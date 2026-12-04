@@ -1,6 +1,6 @@
 package dualkey.controlplane
 
-import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
+import io.grpc.netty.NettyChannelBuilder
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import java.util.concurrent.TimeUnit

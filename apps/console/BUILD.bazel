@@ -1,14 +1,12 @@
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@npm//:typescript/package_json.bzl", typescript_bin = "bin")
-load("@npm//apps/console:vite/package_json.bzl", vite_bin = "bin")
-load("@npm//apps/console:vitest/package_json.bzl", vitest_bin = "bin")
+load("//rules/frontend:defs.bzl", "tsc_typecheck", "vite_build", "vitest_test")
 
 package(default_visibility = ["//visibility:private"])
 
 npm_link_all_packages(name = "node_modules")
 
-# `vite build` → bazel-bin/apps/console/dist. `pnpm console:dev` stays the edit loop.
-vite_bin.vite(
+# bazel build //apps/console:build → bazel-bin/apps/console/dist. `pnpm console:dev` stays the edit loop.
+vite_build(
     name = "build",
     srcs = [
         "index.html",
@@ -17,40 +15,23 @@ vite_bin.vite(
         ":node_modules",
         "//apps/console/src",
     ],
-    args = ["build"],
-    chdir = package_name(),
-    # Vite's Rust bundler resolves real paths past rules_js's fs patch; in the sandbox every input is a symlink
-    # into the execroot, so index.html appears outside the project root. Inputs and outputs are still declared,
-    # so the action stays cacheable.
-    execution_requirements = {"no-sandbox": "1"},
-    out_dirs = ["dist"],
     visibility = ["//visibility:public"],
 )
 
-typescript_bin.tsc_test(
+tsc_typecheck(
     name = "typecheck",
-    size = "small",
-    args = [
-        "-p",
-        "tsconfig.json",
-    ],
-    chdir = package_name(),
     data = [
         "tsconfig.json",
         "vite.config.ts",
         "vitest.config.ts",
         ":node_modules",
-        "//:node_modules/@types/node",
         "//apps/console/src",
         "//apps/console/src:specs",
     ],
 )
 
-vitest_bin.vitest_test(
+vitest_test(
     name = "test",
-    size = "small",
-    args = ["run"],
-    chdir = package_name(),
     data = [
         "package.json",
         "vitest.config.ts",
