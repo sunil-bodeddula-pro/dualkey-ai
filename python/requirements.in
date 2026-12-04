@@ -1,5 +1,5 @@
 # Direct Python dependencies for every Python target. Lock with:
-#   uv pip compile python/requirements.in --python-version 3.13 --generate-hashes -o python/requirements_lock.txt
+#   uv pip compile python/requirements.in --python-version 3.15 --generate-hashes -o python/requirements_lock.txt
 grpcio
 grpcio-health-checking
 grpcio-tools

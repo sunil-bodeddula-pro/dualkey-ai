@@ -1,33 +1,6 @@
-load("@com_google_protobuf//bazel:java_proto_library.bzl", "java_proto_library")
-load("@grpc_kotlin//:kt_jvm_grpc.bzl", "kt_jvm_grpc_library", "kt_jvm_proto_library")
-load("@rules_proto//proto:defs.bzl", "proto_library")
-load("//python:defs.bzl", "py_grpc_library")
+load("//rules/proto:defs.bzl", "dualkey_proto")
 
-package(default_visibility = ["//visibility:public"])
-
-proto_library(
-    name = "model_service_proto",
-    srcs = ["model_service.proto"],
-)
-
-java_proto_library(
-    name = "model_service_java_proto",
-    deps = [":model_service_proto"],
-)
-
-kt_jvm_proto_library(
-    name = "model_service_kt_proto",
-    deps = [":model_service_proto"],
-)
-
-kt_jvm_grpc_library(
-    name = "model_service_kt_grpc",
-    srcs = [":model_service_proto"],
-    deps = [":model_service_kt_proto"],
-)
-
-py_grpc_library(
-    name = "model_service_py_grpc",
-    import_root_depth = 3,
-    proto_src = "model_service.proto",
+dualkey_proto(
+    name = "model_service",
+    src = "model_service.proto",
 )

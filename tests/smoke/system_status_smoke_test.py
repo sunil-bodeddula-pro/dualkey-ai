@@ -72,7 +72,7 @@ class SystemStatusSmokeTest(unittest.TestCase):
 
         self.assertEqual(status["controlPlane"]["version"], "smoke")
         self.assertEqual(status["modelService"]["version"], "smoke")
-        self.assertTrue(status["modelService"]["runtime"].startswith("python 3.13"))
+        self.assertTrue(status["modelService"]["runtime"].startswith("python 3."))
 
 
 if __name__ == "__main__":

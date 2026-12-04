@@ -1,6 +1,6 @@
 """Starts the real server on a free local port and calls it over gRPC, as the control plane does."""
 
-import sys
+import platform
 
 import grpc
 import pytest
@@ -26,7 +26,7 @@ def test_get_service_info_reports_name_version_and_runtime(channel):
 
     assert service_info.service_name == "model-service"
     assert service_info.version == "1.2.3"
-    assert service_info.runtime.startswith("python 3.13")
+    assert service_info.runtime == f"python {platform.python_version()}"
 
 
 def test_health_check_reports_model_service_serving(channel):
@@ -36,6 +36,3 @@ def test_health_check_reports_model_service_serving(channel):
 
     assert response.status == health_pb2.HealthCheckResponse.SERVING
 
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))

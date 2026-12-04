@@ -1,0 +1,21 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+
+exports_files(
+    ["pytest_main.py"],
+    visibility = ["//visibility:public"],
+)
+
+# protoc from the locked grpcio-tools wheel (see grpc_protoc.py).
+py_binary(
+    name = "grpc_protoc",
+    srcs = ["grpc_protoc.py"],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//grpcio_tools"],
+)
+
+py_library(
+    name = "pytest_main_lib",
+    srcs = ["pytest_main.py"],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//pytest"],
+)

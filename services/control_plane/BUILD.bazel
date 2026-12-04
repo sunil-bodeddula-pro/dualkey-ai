@@ -24,8 +24,8 @@ kt_jvm_library(
     srcs = ["ControlPlaneServer.kt"],
     deps = [
         ":control_plane",
-        "@grpc_netty_shaded//:io_grpc_grpc_netty_shaded",
         "@maven//:io_grpc_grpc_api",
+        "@maven//:io_grpc_grpc_netty",
         "@maven//:io_ktor_ktor_server_cio_jvm",
         "@maven//:io_ktor_ktor_server_core_jvm",
     ],
@@ -38,7 +38,7 @@ java_binary(
     visibility = ["//visibility:public"],
     runtime_deps = [
         ":server_lib",
-        # The shaded transport's own gRPC dependencies are excluded from its repository (MODULE.bazel).
+        # Netty transport loads grpc-core's internals at runtime (caught by //tests/smoke).
         "@maven//:io_grpc_grpc_core",
         "@maven//:org_slf4j_slf4j_simple",
     ],
