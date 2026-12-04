@@ -1,0 +1,13 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+# Starts both real server binaries on free local ports (needs no network beyond localhost).
+py_test(
+    name = "system_status_smoke_test",
+    size = "small",
+    srcs = ["system_status_smoke_test.py"],
+    data = [
+        "//services/control_plane:server",
+        "//services/model_service:server",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

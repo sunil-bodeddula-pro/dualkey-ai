@@ -1,0 +1,22 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
+
+kt_jvm_test(
+    name = "ControlPlaneApiTest",
+    size = "small",
+    srcs = ["ControlPlaneApiTest.kt"],
+    test_class = "dualkey.controlplane.ControlPlaneApiTest",
+    deps = [
+        "//proto/dualkey/model/v1:model_service_kt_grpc",
+        "//proto/dualkey/model/v1:model_service_kt_proto",
+        "//services/control_plane",
+        "@maven//:com_google_truth_truth",
+        "@maven//:io_grpc_grpc_api",
+        "@maven//:io_grpc_grpc_inprocess",
+        "@maven//:io_ktor_ktor_client_core_jvm",
+        "@maven//:io_ktor_ktor_http_jvm",
+        "@maven//:io_ktor_ktor_server_core_jvm",
+        "@maven//:io_ktor_ktor_server_test_host_jvm",
+        "@maven//:junit_junit",
+        "@maven//:org_jetbrains_kotlinx_kotlinx_serialization_json_jvm",
+    ],
+)
