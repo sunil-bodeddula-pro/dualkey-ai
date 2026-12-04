@@ -1,0 +1,34 @@
+# ── Common ───────────────────────────────────────────────────────────────────────────────────────────
+common --enable_platform_specific_config
+common --incompatible_enforce_starlark_utf8=error
+common --repo_env=ASPECT_TOOLS_TELEMETRY=-all
+
+# Hermetic JDK 25 for compiling and running Kotlin, never the host JDK.
+common --java_runtime_version=remotejdk_25 --java_language_version=25
+common --tool_java_runtime_version=remotejdk_25 --tool_java_language_version=25
+
+# Caches shared across checkouts.
+common --repository_cache=~/.cache/bazel-repo-cache
+build --disk_cache=~/.cache/bazel-disk-cache
+
+# Actions may not reach the network unless they say so.
+build --sandbox_default_allow_network=false
+build --nostamp
+
+# Show warnings only for our own code, not for external repositories.
+build --output_filter=^//
+
+# Python packages need their own __init__.py; namespace packages (e.g. generated `dualkey.*`) just work.
+common --incompatible_default_to_explicit_init_py
+
+test --test_output=errors
+test --test_env=LC_ALL=C.UTF-8
+
+# ── CI ───────────────────────────────────────────────────────────────────────────────────────────────
+common:ci --lockfile_mode=error
+common:ci --show_timestamps
+build:ci --verbose_failures
+test:ci --test_summary=terse
+
+# Personal settings (remote cache key, etc.) — never committed.
+try-import %workspace%/.bazelrc.user

@@ -1,0 +1,34 @@
+load("@buildifier_prebuilt//:rules.bzl", "buildifier")
+load("@rules_kotlin//kotlin:core.bzl", "define_kt_toolchain")
+
+package(default_visibility = ["//:__subpackages__"])
+
+# Kotlin 2.4 compiling to Java 25 bytecode (registered in MODULE.bazel).
+define_kt_toolchain(
+    name = "kotlin_toolchain",
+    api_version = "2.4",
+    jvm_target = "25",
+    language_version = "2.4",
+)
+
+_BUILDIFIER_EXCLUDES = [
+    "./.git/*",
+    "./node_modules/*",
+    "./bazel-*",
+]
+
+# bazel run //:buildifier        — format and fix lint in place
+# bazel run //:buildifier.check  — read-only check (CI)
+buildifier(
+    name = "buildifier",
+    exclude_patterns = _BUILDIFIER_EXCLUDES,
+    lint_mode = "fix",
+    mode = "fix",
+)
+
+buildifier(
+    name = "buildifier.check",
+    exclude_patterns = _BUILDIFIER_EXCLUDES,
+    lint_mode = "warn",
+    mode = "diff",
+)

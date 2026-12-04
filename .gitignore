@@ -1,0 +1,23 @@
+# Bazel
+/bazel-*
+.bazelrc.user
+
+# Node / pnpm
+node_modules/
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local secrets
+.env
+.env.*
+!.env.example

@@ -1,0 +1,45 @@
+load("@rules_java//java:defs.bzl", "java_binary")
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+
+package(default_visibility = ["//services/control_plane:__subpackages__"])
+
+kt_jvm_library(
+    name = "control_plane",
+    srcs = [
+        "ControlPlaneApi.kt",
+        "ModelServiceProbe.kt",
+        "ModelServiceStatus.kt",
+    ],
+    deps = [
+        "//proto/dualkey/model/v1:model_service_kt_grpc",
+        "//proto/dualkey/model/v1:model_service_kt_proto",
+        "@maven//:io_grpc_grpc_api",
+        "@maven//:io_ktor_ktor_server_core_jvm",
+        "@maven//:org_jetbrains_kotlinx_kotlinx_serialization_json_jvm",
+    ],
+)
+
+kt_jvm_library(
+    name = "server_lib",
+    srcs = ["ControlPlaneServer.kt"],
+    deps = [
+        ":control_plane",
+        "@grpc_netty_shaded//:io_grpc_grpc_netty_shaded",
+        "@maven//:io_grpc_grpc_api",
+        "@maven//:io_ktor_ktor_server_cio_jvm",
+        "@maven//:io_ktor_ktor_server_core_jvm",
+    ],
+)
+
+# bazel run //services/control_plane:server
+java_binary(
+    name = "server",
+    main_class = "dualkey.controlplane.ControlPlaneServer",
+    visibility = ["//visibility:public"],
+    runtime_deps = [
+        ":server_lib",
+        # The shaded transport's own gRPC dependencies are excluded from its repository (MODULE.bazel).
+        "@maven//:io_grpc_grpc_core",
+        "@maven//:org_slf4j_slf4j_simple",
+    ],
+)

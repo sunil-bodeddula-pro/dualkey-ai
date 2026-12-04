@@ -1,0 +1,3 @@
+"""Repository-wide settings: Bazel never walks into pnpm's node_modules folders."""
+
+ignore_directories(["**/node_modules"])

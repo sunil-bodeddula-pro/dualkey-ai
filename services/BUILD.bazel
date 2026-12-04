@@ -1,0 +1,6 @@
+# `services` is a Python package so modules import as `services.model_service.*`.
+filegroup(
+    name = "init_py",
+    srcs = ["__init__.py"],
+    visibility = ["//services:__subpackages__"],
+)

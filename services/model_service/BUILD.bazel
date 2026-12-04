@@ -1,0 +1,35 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+
+py_library(
+    name = "model_service_lib",
+    srcs = [
+        "__init__.py",
+        "model_service.py",
+        "server.py",
+        "//services:init_py",
+    ],
+    deps = [
+        "//proto/dualkey/model/v1:model_service_py_grpc",
+        "@pypi//grpcio",
+        "@pypi//grpcio_health_checking",
+    ],
+)
+
+# bazel run //services/model_service:server
+py_binary(
+    name = "server",
+    srcs = ["server.py"],
+    main = "server.py",
+    visibility = ["//visibility:public"],
+    deps = [":model_service_lib"],
+)
+
+py_test(
+    name = "model_service_test",
+    size = "small",
+    srcs = ["model_service_test.py"],
+    deps = [
+        ":model_service_lib",
+        "@pypi//pytest",
+    ],
+)

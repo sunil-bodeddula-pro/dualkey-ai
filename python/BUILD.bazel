@@ -1,0 +1,11 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+
+exports_files(["requirements_lock.txt"])
+
+# protoc from the locked grpcio-tools wheel (see grpc_protoc.py).
+py_binary(
+    name = "grpc_protoc",
+    srcs = ["grpc_protoc.py"],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//grpcio_tools"],
+)
