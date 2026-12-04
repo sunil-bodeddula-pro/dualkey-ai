@@ -1,5 +1,6 @@
 load("@rules_java//java:defs.bzl", "java_binary")
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+load("//rules/oci:defs.bzl", "jvm_service_image")
 
 package(default_visibility = ["//services/control_plane:__subpackages__"])
 
@@ -21,7 +22,10 @@ kt_jvm_library(
 
 kt_jvm_library(
     name = "server_lib",
-    srcs = ["ControlPlaneServer.kt"],
+    srcs = [
+        "ControlPlaneHealthCheck.kt",
+        "ControlPlaneServer.kt",
+    ],
     deps = [
         ":control_plane",
         "@maven//:io_grpc_grpc_api",
@@ -42,4 +46,12 @@ java_binary(
         "@maven//:io_grpc_grpc_core",
         "@maven//:org_slf4j_slf4j_simple",
     ],
+)
+
+# bazel run //services/control_plane:image_load → dualkey/control-plane:dev
+jvm_service_image(
+    name = "image",
+    binary = ":server",
+    ports = ["8080/tcp"],
+    repository = "dualkey/control-plane",
 )

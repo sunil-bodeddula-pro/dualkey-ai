@@ -16,3 +16,17 @@ kt_junit_test(
         "@maven//:org_jetbrains_kotlinx_kotlinx_serialization_json_jvm",
     ],
 )
+
+kt_junit_test(
+    name = "ControlPlaneHealthCheckTest",
+    test_package = "dualkey.controlplane",
+    deps = [
+        "//services/control_plane",
+        "//services/control_plane:server_lib",
+        "@maven//:io_grpc_grpc_api",
+        "@maven//:io_grpc_grpc_inprocess",
+        "@maven//:io_ktor_ktor_server_cio_jvm",
+        "@maven//:io_ktor_ktor_server_core_jvm",
+        "@maven//:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm",
+    ],
+)

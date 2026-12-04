@@ -1,5 +1,6 @@
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("//rules/frontend:defs.bzl", "tsc_typecheck", "vite_build", "vitest_test")
+load("//rules/oci:defs.bzl", "static_site_image")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -39,4 +40,12 @@ vitest_test(
         "//apps/console/src",
         "//apps/console/src:specs",
     ],
+)
+
+# bazel run //apps/console:image_load → dualkey/console:dev (nginx serving the build, /api → control plane)
+static_site_image(
+    name = "image",
+    nginx_config = "nginx/default.conf",
+    repository = "dualkey/console",
+    site = ":build",
 )

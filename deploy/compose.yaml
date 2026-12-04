@@ -1,0 +1,74 @@
+# The whole Dualkey stack on one machine.
+#
+#   bazel run //deploy:load_images                # build the three images and load them into Docker
+#   docker compose -f deploy/compose.yaml up -d   # start them
+#   open http://localhost:8080                    # the console
+#
+# Only the console is published, on localhost. The control plane and the model service are reachable only
+# inside the Compose network. Every container runs as a non-root user with a read-only filesystem, no Linux
+# capabilities and no privilege escalation.
+
+name: dualkey
+
+x-hardened: &hardened
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  model-service:
+    <<: *hardened
+    image: dualkey/model-service:dev
+    environment:
+      MODEL_SERVICE_PORT: "50051"
+      DUALKEY_VERSION: dev
+    healthcheck:
+      # Distroless: no shell or curl. The image's own python3 checks that the gRPC port accepts connections.
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 50051), 2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  control-plane:
+    <<: *hardened
+    image: dualkey/control-plane:dev
+    environment:
+      CONTROL_PLANE_PORT: "8080"
+      MODEL_SERVICE_TARGET: model-service:50051
+      DUALKEY_VERSION: dev
+    depends_on:
+      model-service:
+        condition: service_healthy
+    healthcheck:
+      # Distroless: no shell or curl. A small class in the server's own jar calls /healthz.
+      test:
+        - CMD
+        - java
+        - -XX:TieredStopAtLevel=1
+        - -cp
+        - /services/control_plane/server_deploy.jar
+        - dualkey.controlplane.ControlPlaneHealthCheck
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  console:
+    <<: *hardened
+    image: dualkey/console:dev
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
