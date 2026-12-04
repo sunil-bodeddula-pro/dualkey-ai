@@ -30,6 +30,8 @@ Dualkey's answer is a strict split: **the LLM may only summarise, classify and d
 
 ## Architecture (planned)
 
+**The language boundary is the trust boundary.** The Kotlin control plane is deterministic and owns every side effect. The Python model service is the only code that talks to a model, and it can only return a typed proposal — it never touches the database or a tool that changes anything.
+
 ```mermaid
 flowchart LR
     subgraph Customer["Customer environment (cloud account or air-gapped)"]
@@ -37,25 +39,36 @@ flowchart LR
         Legacy["Core banking & ERP<br/>REST · SFTP batch · ISO 20022"]
     end
 
-    User["Analyst / Approver"] -->|SSO| Console["Operator Console<br/>React + TanStack Query"]
+    User["Analyst / Approver"] -->|SSO| Console["Operator Console<br/>React + TypeScript"]
     IdP --> Console
-    Console --> API["Dualkey API<br/>Node + TypeScript"]
+    Console -->|REST / OpenAPI| CP
 
-    API --> Policy["Policy Engine<br/>(deterministic gates, tenant YAML)"]
-    API --> Agent["Agent Orchestrator<br/>LangGraph.js + HITL checkpoints"]
-    Agent --> Gateway["AI Gateway<br/>PII/PCI redaction · model router · budget breakers"]
-    Gateway --> Models["Frontier · fast · local (Ollama)"]
-    Agent --> MCP["MCP tool servers<br/>read_ledger · draft_wire · flag_dispute"]
-    MCP --> Policy
+    subgraph CP["Kotlin control plane — deterministic, owns side effects"]
+        API["API · tenancy · audit<br/>(Ktor)"]
+        WF["Case workflows + approvals<br/>(Temporal)"]
+        Policy["Policy gates<br/>caps · allowlists · maker-checker"]
+        Retriever["ACL-filtered hybrid retrieval<br/>Postgres + pgvector"]
+        Ingest["Ingestion · entity resolution · DLQ<br/>Kafka"]
+        MCP["MCP tool servers"]
+    end
+
+    WF -->|"gRPC: ACL-filtered context"| MS
+    MS -->|"typed proposal only"| WF
+
+    subgraph MS["Python model service — probabilistic, proposes only"]
+        Redact["PII/PCI redaction"]
+        Router["Model router · budgets"]
+        Evals["Evals · benchmarks"]
+    end
+
+    Router --> Models["Frontier · fast · local (Ollama)"]
+    WF --> Policy
     Policy -->|approved only| Legacy
-    Agent --> Retriever["ACL-aware hybrid retriever<br/>Postgres + pgvector (BM25 + vector + RRF)"]
-    Legacy --> Ingest["Ingestion<br/>entity resolution · DLQ · replay"]
-    Ingest --> Retriever
-
-    API -.-> Obs["OpenTelemetry / Langfuse traces<br/>audit log · CI evals"]
+    Legacy --> Ingest --> Retriever
+    CP -.-> Obs["OpenTelemetry · Langfuse<br/>audit log · CI eval gate"]
 ```
 
-**Trust boundary:** model output and ingested documents are untrusted input; only the Policy Engine can call a mutating tool.
+**How a case flows:** a Temporal workflow in Kotlin runs the case → each "think" step sends already ACL-filtered context to the Python service → Python redacts, calls the model, validates the output and returns a proposal → Kotlin checks it against the tenant's policy, routes it for human approval when required, and only then executes. If the model is fooled, the worst it can produce is a bad proposal that the gate rejects.
 
 ## Modules
 
@@ -83,23 +96,37 @@ Every number here will link to the committed eval run or benchmark that produced
 
 ## Tech stack
 
-**TypeScript / Node** · **LangGraph.js** · **Model Context Protocol** · **React + TanStack Query** · **PostgreSQL + pgvector** · **Redis** · **Keycloak** (stand-in customer IdP) · **OpenTelemetry / Langfuse** · **Ollama** (air-gapped profile) · **Docker Compose** · **Terraform** · Python (`uv`, `pandas`) for dataset prep and eval analysis.
+| Layer | Choice |
+|---|---|
+| Control plane | **Kotlin** · Ktor · **Temporal** · jOOQ + Flyway · Resilience4j · official Kotlin MCP SDK · Prowide ISO 20022 |
+| Model service | **Python** · gRPC · `pydantic` structured outputs · Presidio · model router with per-tenant budgets |
+| Operator console | **React + TypeScript** · TanStack Query · client generated from OpenAPI · Playwright |
+| Data & messaging | PostgreSQL + pgvector · Redis · Apache Kafka |
+| Identity | Keycloak as a stand-in customer IdP (OIDC) |
+| Build | **Bazel** monorepo — Kotlin, Python, TypeScript and protobuf in one graph; OCI images via `rules_oci` |
+| Quality | Testcontainers · property-based tests for policy gates · contract tests · Gatling/k6 latency budgets · CI eval gate |
+| Operations & security | OpenTelemetry · Prometheus/Grafana · Langfuse · distroless images, SBOM, signed images |
+| Deployment | Docker Compose (local and air-gapped with Ollama) · Terraform into a customer-owned cloud account |
+
+Customers never need Bazel: they receive container images plus Compose, Helm or Terraform.
 
 ## Getting started
 
-> Arrives with Milestone 1. The target is a single command that brings up the stack with synthetic data:
+> Arrives with Milestone 1. The target:
 >
 > ```bash
-> docker compose up        # Postgres, Redis, Keycloak, legacy-bank simulator, API, console
+> bazel test //...         # every Kotlin, Python, TypeScript and proto test
+> docker compose up        # Postgres, Redis, Keycloak, Temporal, legacy-bank simulator, control plane, model service, console
 > ```
 >
 > Then sign in as a demo `Teller` and a demo `ComplianceAuditor` and ask the same question — the answers and citations differ because retrieval is filtered by role before the model sees anything.
 
 ## Roadmap
 
+- [ ] **M0 — Build skeleton:** Bazel workspace, one service per language, shared protos, images, CI
 - [ ] **M1 — Policy Copilot:** legacy core-banking simulator (pagination, 429s, 503s), Keycloak SSO with group → role mapping, pre-retrieval ACLs, PII redaction proxy + benchmark, `tenants/bank-a.yaml`
-- [ ] **M2 — Triage Agent:** dirty PDF + ISO 20022 ingestion with DLQ replay, LangGraph + MCP tools, deterministic policy gates, HITL operator console, red-team suite
-- [ ] **M3 — Fraud thin slice & multi-tenant:** PaySim replay, shadow mode with confidence intervals, tiered routing + kill switch, Bank B air-gapped, Terraform deploy
+- [ ] **M2 — Triage Agent:** dirty PDF + ISO 20022 ingestion with DLQ replay, Temporal workflows + MCP tools, exactly-once payouts (outbox), deterministic policy gates, HITL operator console, red-team suite
+- [ ] **M3 — Fraud thin slice & multi-tenant:** PaySim replay over Kafka, shadow mode with confidence intervals, tiered routing + kill switch, Bank B air-gapped, tenant onboarding screen, load and chaos tests, Terraform deploy
 - [ ] **M4 — Evals & operations:** tracing, CI eval gate, model-migration drill, SLOs + runbooks, diagnostic bundle, ROI dashboard, governance pack
 - [ ] **M5 — Productization:** reusable packages, release channels and tenant-config migrations, field playbook
 
