@@ -1,0 +1,5 @@
+# See defs.bzl.
+exports_files(
+    ["split_py_runfiles_mtree.sh"],
+    visibility = ["//visibility:public"],
+)

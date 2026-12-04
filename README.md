@@ -3,7 +3,7 @@
 **A governed AI control plane for regulated finance.**
 LLMs propose; deterministic policy and humans hold the second key.
 
-> **Status:** early build — Milestone 1 (Policy Copilot) in progress. Everything below marked *planned* is design, not shipped code. Results are published only once measured, with the eval run that produced them.
+> **Status:** early build — the M0 skeleton runs end to end; Milestone 1 (Policy Copilot) is next. Everything below marked *planned* is design, not shipped code. Results are published only once measured, with the eval run that produced them.
 
 ---
 
@@ -112,18 +112,36 @@ Customers never need Bazel: they receive container images plus Compose, Helm or 
 
 ## Getting started
 
-> Arrives with Milestone 1. The target:
->
-> ```bash
-> bazel test //...         # every Kotlin, Python, TypeScript and proto test
-> docker compose up        # Postgres, Redis, Keycloak, Temporal, legacy-bank simulator, control plane, model service, console
-> ```
->
-> Then sign in as a demo `Teller` and a demo `ComplianceAuditor` and ask the same question — the answers and citations differ because retrieval is filtered by role before the model sees anything.
+**Needs:** [Bazelisk](https://github.com/bazelbuild/bazelisk) (it reads `.bazelversion`) and Docker. Bazel fetches everything else — JDK 25, Kotlin, Python 3.15, Node 24 and every library — pinned and locked.
+
+```bash
+bazel test //...                              # all Kotlin, Python and TypeScript tests, plus a smoke test of both services
+bazel run //deploy:load_images                # build the three container images and load them into Docker
+docker compose -f deploy/compose.yaml up -d   # start the stack
+open http://localhost:8080                    # the operator console
+```
+
+Today the console shows **system status**: whether the control plane and the model service are up and connected, with their versions. Stop the model service (`docker compose -f deploy/compose.yaml stop model-service`) and the console reports it down instead of failing.
+
+Only the console is published, on localhost; every container runs non-root with a read-only filesystem and no Linux capabilities. Images are built for linux/amd64.
+
+**Next (Milestone 1):** sign in as a demo `Teller` and a demo `ComplianceAuditor` and ask the same question — the answers and citations differ because retrieval is filtered by role before the model sees anything.
+
+### Repository layout
+
+| Path | What lives there |
+|---|---|
+| `proto/` | gRPC contracts shared by Kotlin and Python |
+| `services/control_plane/` | Kotlin control plane (decides and acts) |
+| `services/model_service/` | Python model service (proposes only) |
+| `apps/console/` | React operator console |
+| `deploy/` | Docker Compose stack and image loading |
+| `rules/` | Custom Bazel rules: one call per proto for every language, container images, test macros |
+| `tests/smoke/` | Starts the real binaries and checks they talk to each other |
 
 ## Roadmap
 
-- [ ] **M0 — Build skeleton:** Bazel workspace, one service per language, shared protos, images, CI
+- [x] **M0 — Build skeleton:** Bazel workspace, Kotlin + Python services over a shared gRPC contract, React console, container images, Docker Compose
 - [ ] **M1 — Policy Copilot:** legacy core-banking simulator (pagination, 429s, 503s), Keycloak SSO with group → role mapping, pre-retrieval ACLs, PII redaction proxy + benchmark, `tenants/bank-a.yaml`
 - [ ] **M2 — Triage Agent:** dirty PDF + ISO 20022 ingestion with DLQ replay, Temporal workflows + MCP tools, exactly-once payouts (outbox), deterministic policy gates, HITL operator console, red-team suite
 - [ ] **M3 — Fraud thin slice & multi-tenant:** PaySim replay over Kafka, shadow mode with confidence intervals, tiered routing + kill switch, Bank B air-gapped, tenant onboarding screen, load and chaos tests, Terraform deploy
