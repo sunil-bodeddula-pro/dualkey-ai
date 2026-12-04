@@ -1,0 +1,96 @@
+# The local e2e stack, started by tools/e2e/run.sh (it sets PROJECT_ROOT, HOST_ID, HOST_GID and the ports).
+# Every service runs from source with hot reload; host networking, so the ports in tools/e2e_env_vars.sh are the
+# ports on this machine. For the image-based stack, see deploy/compose.yaml.
+
+x-bazel-service: &bazel_service
+  image: dualkey-bazel-base-local:latest
+  network_mode: host
+  environment:
+    - DUALKEY_VERSION
+    - MODEL_SERVICE_PORT
+    - CONTROL_PLANE_PORT
+    - MODEL_SERVICE_TARGET
+  volumes:
+    - ../../:/workspace
+    - /tmp/dualkey_e2e_ports.sh:/tmp/dualkey_e2e_ports.sh
+    # One output base per service, under a host folder of this stack's own.
+    - ~/.cache/dualkey-e2e-bazel:/home/dualkey/.cache/bazel
+    - ~/.cache/dualkey-e2e-bazelisk:/home/dualkey/.cache/bazelisk
+    # Shared with Bazel on the host (.bazelrc): downloads and build outputs are reused both ways.
+    - ~/.cache/bazel-repo-cache:/home/dualkey/.cache/bazel-repo-cache
+    - ~/.cache/bazel-disk-cache:/home/dualkey/.cache/bazel-disk-cache
+  depends_on:
+    bazel-base:
+      condition: service_completed_successfully
+
+services:
+  # Build-only: the image the backend services run in.
+  bazel-base:
+    build:
+      context: ../../docker/e2e_local
+      dockerfile: Dockerfile.bazel_base
+      args:
+        - USER_ID=${HOST_ID:-1000}
+        - GROUP_ID=${HOST_GID:-1000}
+    image: dualkey-bazel-base-local:latest
+    entrypoint: ["true"]
+
+  model-service:
+    <<: *bazel_service
+    entrypoint: ["/bin/bash", "/workspace/docker/e2e_local/run_model_service.sh"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', ${MODEL_SERVICE_PORT}), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      # A cold Bazel build (first run) before the server listens.
+      start_period: 900s
+
+  control-plane:
+    <<: *bazel_service
+    entrypoint: ["/bin/bash", "/workspace/docker/e2e_local/run_control_plane.sh"]
+    depends_on:
+      bazel-base:
+        condition: service_completed_successfully
+      model-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${CONTROL_PLANE_PORT}/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 900s
+
+  web:
+    build:
+      context: ../../docker/e2e_local
+      dockerfile: Dockerfile.web
+      args:
+        - USER_ID=${HOST_ID:-1000}
+        - GROUP_ID=${HOST_GID:-1000}
+    image: dualkey-web-local:latest
+    network_mode: host
+    entrypoint: ["/bin/bash", "/workspace/docker/e2e_local/run_web.sh"]
+    environment:
+      - CONTROL_PLANE_PORT
+      - WEB_PORT
+      # The host's pnpm store, at its own path (see WEB_PNPM_STORE in tools/e2e/run.sh).
+      - npm_config_store_dir=${WEB_PNPM_STORE:-/home/node/.local/share/pnpm/store}
+    volumes:
+      - ../../:/workspace
+      - /tmp/dualkey_e2e_ports.sh:/tmp/dualkey_e2e_ports.sh
+      - ${WEB_PNPM_STORE:-~/.cache/dualkey-e2e-pnpm/store}:${WEB_PNPM_STORE:-/home/node/.local/share/pnpm/store}
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('net').connect(${WEB_PORT}, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      # pnpm install (first run) before Vite listens.
+      start_period: 300s

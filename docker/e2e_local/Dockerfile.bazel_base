@@ -1,0 +1,42 @@
+# Development image for the e2e stack: Bazel (via Bazelisk, which reads .bazelversion) and ibazel, so each
+# backend service runs from source and rebuilds + restarts on every edit. Everything else — JDK 25, Kotlin,
+# Python 3.15, Node, every library — Bazel fetches hermetically, exactly as on the host.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+
+# build-essential: protoc and the gRPC Java plugin are compiled from source by Bazel.
+# python3: rules_python's launcher stub (it then runs the hermetic Python).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        curl \
+        git \
+        python3 \
+        unzip \
+        zip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pinned and checksum-verified.
+ARG BAZELISK_VERSION=1.31.0
+ARG BAZELISK_SHA256=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
+RUN curl -fsSL -o /usr/local/bin/bazel \
+        "https://github.com/bazelbuild/bazelisk/releases/download/v${BAZELISK_VERSION}/bazelisk-linux-amd64" \
+    && echo "${BAZELISK_SHA256}  /usr/local/bin/bazel" | sha256sum -c - \
+    && chmod +x /usr/local/bin/bazel
+
+ARG IBAZEL_VERSION=0.33.0
+ARG IBAZEL_SHA256=55b3a88185f4c424305eaece9a60192dde10e0fe8d2cab22eaabeee9e5b8caac
+RUN curl -fsSL -o /usr/local/bin/ibazel \
+        "https://github.com/bazelbuild/bazel-watcher/releases/download/v${IBAZEL_VERSION}/ibazel_linux_amd64" \
+    && echo "${IBAZEL_SHA256}  /usr/local/bin/ibazel" | sha256sum -c - \
+    && chmod +x /usr/local/bin/ibazel
+
+# Runs as the host user, so files written into the bind-mounted repository and caches stay the host user's.
+ARG USER_ID=1000
+ARG GROUP_ID=1000
+RUN groupadd -o -g "${GROUP_ID}" dualkey \
+    && useradd -o -u "${USER_ID}" -g dualkey -m -s /bin/bash dualkey \
+    && mkdir -p /home/dualkey/.cache/bazel /home/dualkey/.cache/bazelisk /workspace \
+    && chown -R dualkey:dualkey /home/dualkey /workspace
+WORKDIR /workspace
+USER dualkey
