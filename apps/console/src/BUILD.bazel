@@ -1,0 +1,22 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+
+package(default_visibility = ["//apps/console:__subpackages__"])
+
+js_library(
+    name = "src",
+    srcs = [
+        "App.tsx",
+        "SystemStatusPanel.tsx",
+        "main.tsx",
+        "styles.css",
+        "systemStatus.ts",
+    ],
+)
+
+js_library(
+    name = "specs",
+    srcs = [
+        "SystemStatusPanel.spec.tsx",
+        "systemStatus.spec.ts",
+    ],
+)
